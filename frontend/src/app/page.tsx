@@ -51,9 +51,12 @@ function Nav() {
             <a key={h} href={h} className="transition-colors hover:text-ink">{l}</a>
           ))}
         </nav>
-        <Link href="/app" className="inline-flex h-9 items-center gap-2 border border-ink bg-ink px-3.5 text-[13px] font-medium text-paper transition-colors hover:bg-slate-3">
-          Explore the workspace <ArrowRight className="size-3.5" />
-        </Link>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <Link href="/login" className="inline-flex h-9 items-center px-3 text-[13px] font-medium text-ink-2 transition-colors hover:text-ink">Sign in</Link>
+          <Link href="/signup" className="inline-flex h-9 items-center gap-2 border border-ink bg-ink px-3.5 text-[13px] font-medium text-paper transition-colors hover:bg-slate-3">
+            Get started <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
       </div>
     </header>
   );
@@ -80,8 +83,8 @@ function Hero({ hist }: { hist: number[] }) {
             Turn customer data into explainable churn intelligence. Identify risk early, understand the signals, and make retention decisions with confidence.
           </motion.p>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.55, ease: EASE }} className="mt-9 flex flex-wrap items-center gap-3">
-            <Link href="/app" className="inline-flex h-11 items-center gap-2 border border-ink bg-ink px-5 text-[14px] font-medium text-paper transition-colors hover:bg-slate-3">
-              Explore the workspace <ArrowRight className="size-4" />
+            <Link href="/signup" className="inline-flex h-11 items-center gap-2 border border-ink bg-ink px-5 text-[14px] font-medium text-paper transition-colors hover:bg-slate-3">
+              Create free account <ArrowRight className="size-4" />
             </Link>
             <a href="#pipeline" className="inline-flex h-11 items-center gap-2 border border-rule-strong px-5 text-[14px] font-medium text-ink transition-colors hover:border-ink">
               Learn how it works
@@ -267,7 +270,7 @@ function Exploration() {
           <Eyebrow>05 · Risk exploration</Eyebrow>
           <h2 className="mt-3 font-display text-[44px] leading-[1.02] tracking-[-0.015em]">Find the segment, then the customer.</h2>
           <p className="mt-4 text-[14.5px] leading-relaxed text-ink-2">Filter thousands of scored customers by risk band, contract, tenure, charges and probability, export the list, and open any row to see its explanation.</p>
-          <Link href="/app/customers" className="mt-6 inline-flex items-center gap-1 text-[13px] font-medium text-terra hover:text-terra-deep">Open Customer Explorer <ArrowUpRight className="size-3.5" /></Link>
+          <Link href="/signup" className="mt-6 inline-flex items-center gap-1 text-[13px] font-medium text-terra hover:text-terra-deep">Try it on the sample data <ArrowUpRight className="size-3.5" /></Link>
         </motion.div>
         <motion.div {...reveal} className="min-w-0 border-t border-ink pt-6">
           <div className="mb-1 text-[14px] font-semibold">Observed churn rate by contract type</div>
@@ -322,8 +325,8 @@ function FinalCta() {
           Find the signals <em className="text-terra">before</em> customers disappear.
         </motion.h2>
         <motion.div {...reveal}>
-          <Link href="/app" className="inline-flex h-12 items-center gap-2 border border-ink bg-ink px-6 text-[15px] font-medium text-paper transition-colors hover:bg-slate-3">
-            Explore the workspace <ArrowRight className="size-4" />
+          <Link href="/signup" className="inline-flex h-12 items-center gap-2 border border-ink bg-ink px-6 text-[15px] font-medium text-paper transition-colors hover:bg-slate-3">
+            Create free account <ArrowRight className="size-4" />
           </Link>
         </motion.div>
       </div>

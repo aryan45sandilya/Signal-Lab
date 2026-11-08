@@ -13,6 +13,7 @@ import type { NotificationItem } from "@/lib/types";
 import { EASE, ErrorState, KeyHint, Popover, Select, Tag } from "@/components/ui/primitives";
 import { CommandPalette } from "./command-palette";
 import { NAV } from "./nav";
+import { UserMenu } from "./user-menu";
 import { useWorkspace, WorkspaceProvider } from "./workspace-context";
 
 export function Logo({ dark = false, className }: { dark?: boolean; className?: string }) {
@@ -142,9 +143,7 @@ function Header({ onOpenMenu, onOpenPalette }: { onOpenMenu: () => void; onOpenP
           {am ? <Tag tone="dark">{am.label}</Tag> : <Tag>None</Tag>}
         </Link>
         <Notifications />
-        <div className="flex size-8 items-center justify-center rounded-full bg-slate text-[11px] font-semibold text-slate-ink" title={info ? `${info.user.display_name} · ${info.user.email}` : undefined} aria-label="User profile">
-          {info?.user.display_name.split(" ").map((w) => w[0]).join("").slice(0, 2) ?? "··"}
-        </div>
+        <UserMenu />
       </div>
     </header>
   );
@@ -208,7 +207,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       </AnimatePresence>
       <div className="min-w-0">
         <Header onOpenMenu={() => setMenu(true)} onOpenPalette={() => setPalette(true)} />
-        {error && (
+        {error && error.code !== "not_authenticated" && (
           <div className="px-4 pt-4 sm:px-8">
             <ErrorState error={error} onRetry={reload} />
           </div>

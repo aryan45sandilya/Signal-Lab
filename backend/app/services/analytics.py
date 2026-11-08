@@ -500,7 +500,8 @@ def monitoring_overview(db: Session, ws: Workspace, batch_id: int | None) -> dic
         bmv = db.get(ModelVersion, b.model_version_id)
         history.append({**_batch_meta(db, b, bmv), "status": b.status, "error": b.error,
                         "mean_probability": (b.summary or {}).get("mean_probability")})
-    selected = latest_batch(db, ws, batch_id) if batches else None
+    # Always validate an explicit batch_id against this workspace, even when it has no batches yet.
+    selected = latest_batch(db, ws, batch_id) if (batches or batch_id) else None
     snap = db.scalar(select(MonitoringSnapshot).where(MonitoringSnapshot.batch_id == selected.id)) if selected else None
     smv = db.get(ModelVersion, selected.model_version_id) if selected else None
     total_scored = db.scalar(select(func.coalesce(func.sum(PredictionBatch.n_rows), 0)).where(PredictionBatch.workspace_id == ws.id, PredictionBatch.status == "completed"))

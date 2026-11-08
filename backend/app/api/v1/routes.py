@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Annotated, Any
@@ -112,15 +111,22 @@ def upload_dataset(db: DB, ws: WS, file: UploadFile = File(...), name: str | Non
     filename = file.filename or "upload.csv"
     if not filename.lower().endswith(".csv"):
         raise ValidationFailed("Only .csv files are supported.", code="unsupported_file")
-    limit = get_settings().max_upload_mb * 1024 * 1024
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as tmp:
-        shutil.copyfileobj(file.file, tmp, length=1 << 20)
+    settings = get_settings()
+    datasets.check_dataset_quota(db, ws)
+    written = 0
+    # Count bytes while streaming so an oversized upload is rejected without filling the disk.
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".csv", dir=settings.storage_dir) as tmp:
         tmp_path = Path(tmp.name)
+        while chunk := file.file.read(1 << 20):
+            written += len(chunk)
+            if written > settings.max_upload_bytes:
+                break
+            tmp.write(chunk)
     try:
-        if tmp_path.stat().st_size == 0:
+        if written > settings.max_upload_bytes:
+            raise ValidationFailed(f"File exceeds the {settings.max_upload_mb} MB limit.", code="file_too_large")
+        if written == 0:
             raise ValidationFailed("The file is empty.", code="empty_dataset")
-        if tmp_path.stat().st_size > limit:
-            raise ValidationFailed(f"File exceeds the {get_settings().max_upload_mb} MB limit.", code="file_too_large")
         ds = datasets.ingest_file(db, ws, tmp_path, filename, name)
     finally:
         tmp_path.unlink(missing_ok=True)

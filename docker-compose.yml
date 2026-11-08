@@ -1,3 +1,4 @@
+# Local production-like stack: web on http://localhost:3000, API and Postgres on a private network.
 services:
   db:
     image: postgres:16-alpine
@@ -16,17 +17,17 @@ services:
     environment:
       SIGNALLAB_DATABASE_URL: postgresql+psycopg2://signallab:${POSTGRES_PASSWORD:-signallab}@db:5432/signallab
       SIGNALLAB_STORAGE_DIR: /data
-      SIGNALLAB_CORS_ORIGINS: '["http://localhost:3000"]'
+      SIGNALLAB_INLINE_JOBS: "false"
+      # Plain HTTP locally, so cookies must not be marked Secure here.
+      SIGNALLAB_ENVIRONMENT: development
     volumes: [artifacts:/data]
-    ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }
 
   web:
-    build:
-      context: ./frontend
-      args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+    build: ./frontend
+    environment:
+      API_INTERNAL_URL: http://api:8000
     ports: ["3000:3000"]
     depends_on: [api]
 

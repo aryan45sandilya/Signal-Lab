@@ -19,3 +19,7 @@ def alembic_config() -> Config:
 
 def upgrade_to_head() -> None:
     command.upgrade(alembic_config(), "head")
+
+
+if __name__ == "__main__":
+    upgrade_to_head()

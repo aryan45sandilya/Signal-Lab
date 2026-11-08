@@ -8,10 +8,11 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError, ValidationFailed
+from app.core.config import get_settings
+from app.core.errors import ConflictError, NotFoundError, ValidationFailed
 from app.core.logging import get_logger, log_event
 from app.db.models import CustomerPrediction, DatasetVersion, ModelVersion, MonitoringSnapshot, PredictionBatch, Workspace
 from app.db.session import SessionLocal
@@ -64,10 +65,13 @@ def create_batch(db: Session, ws: Workspace, dataset_id: int, model_id: int | No
         raise ValidationFailed(
             "The dataset is missing columns the model requires.", code="invalid_prediction_payload", details={"missing_columns": missing}
         )
+    busy = db.scalar(select(PredictionBatch.id).where(PredictionBatch.workspace_id == ws.id, PredictionBatch.status.in_(["queued", "running"])))
+    if busy:
+        raise ConflictError("A scoring job is already in progress. Wait for it to finish.")
     batch = PredictionBatch(workspace_id=ws.id, model_version_id=mv.id, dataset_version_id=version.id, status="queued")
     db.add(batch)
     db.commit()
-    if run_async:
+    if run_async and get_settings().inline_jobs:
         _executor.submit(run_batch, batch.id)
     return batch
 
@@ -83,10 +87,14 @@ def _num(v: object) -> float | None:
 def run_batch(batch_id: int) -> None:
     db = SessionLocal()
     try:
+        claimed = db.execute(
+            update(PredictionBatch).where(PredictionBatch.id == batch_id, PredictionBatch.status == "queued").values(status="running")
+        ).rowcount
+        db.commit()
+        if not claimed:
+            return
         batch = db.get(PredictionBatch, batch_id)
         assert batch
-        batch.status = "running"
-        db.commit()
         mv = db.get(ModelVersion, batch.model_version_id)
         version = db.get(DatasetVersion, batch.dataset_version_id)
         assert mv and version

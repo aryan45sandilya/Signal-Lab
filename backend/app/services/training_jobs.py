@@ -70,8 +70,9 @@ def create_experiment(db: Session, ws: Workspace, req: TrainRequest, *, run_asyn
             params={},
         ))
     db.commit()
-    if run_async:
+    if run_async and get_settings().inline_jobs:
         _executor.submit(run_experiment, exp.id)
+    # Otherwise the experiment stays "queued" in the database until the worker process claims it.
     return exp
 
 
@@ -103,10 +104,15 @@ def _is_cancelled(exp_id: int) -> bool:
 def run_experiment(exp_id: int) -> None:
     db = SessionLocal()
     try:
+        # Atomic claim: only one runner (API thread or worker process) can move queued -> running.
+        claimed = db.execute(
+            update(Experiment).where(Experiment.id == exp_id, Experiment.status == "queued").values(status="running", started_at=now())
+        ).rowcount
+        db.commit()
+        if not claimed:
+            return
         exp = db.get(Experiment, exp_id)
         assert exp is not None
-        exp.status, exp.started_at = "running", now()
-        db.commit()
         req = TrainRequest(**{k: v for k, v in exp.config.items() if k in TrainRequest.model_fields})
         cfg = _to_cfg(req)
         version = db.get(DatasetVersion, exp.dataset_version_id)

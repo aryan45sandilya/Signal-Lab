@@ -1,42 +1,28 @@
-"""Workspace bootstrap and request scoping.
+"""Request scoping: every API call runs as the signed-in user, inside that user's workspace.
 
-SignalLab currently runs in single-user local mode: one user and one workspace are
-created on first start. Every query is scoped by ``workspace_id`` so the data layer
-is ready for real multi-tenant authentication (see README "Known limitations").
+All data queries filter by ``workspace_id``, so one account can never read or change another's
+datasets, models, predictions or explanations (see tests/test_auth.py).
 """
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import DEFAULT_THRESHOLDS, Notification, User, Workspace
-from app.db.session import SessionLocal, get_db
-
-LOCAL_EMAIL = "local@signallab.dev"
-
-
-def bootstrap() -> None:
-    with SessionLocal() as db:
-        user = db.scalar(select(User).where(User.email == LOCAL_EMAIL))
-        if not user:
-            user = User(email=LOCAL_EMAIL, display_name="Local analyst")
-            db.add(user)
-            db.flush()
-        ws = db.scalar(select(Workspace).where(Workspace.owner_id == user.id))
-        if not ws:
-            db.add(Workspace(name="Retention analytics", owner_id=user.id, risk_thresholds=dict(DEFAULT_THRESHOLDS)))
-        db.commit()
+from app.db.session import get_db
+from app.services.auth import user_from_request
 
 
-def current_user(db: Session = Depends(get_db)) -> User:
-    user = db.scalar(select(User).where(User.email == LOCAL_EMAIL))
-    assert user is not None, "bootstrap() must run at startup"
-    return user
+def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    return user_from_request(db, request)
 
 
 def current_workspace(db: Session = Depends(get_db), user: User = Depends(current_user)) -> Workspace:
     ws = db.scalar(select(Workspace).where(Workspace.owner_id == user.id).order_by(Workspace.id))
-    assert ws is not None
+    if ws is None:  # defensive: every sign-up creates one
+        ws = Workspace(name=f"{user.display_name}'s workspace", owner_id=user.id, risk_thresholds=dict(DEFAULT_THRESHOLDS))
+        db.add(ws)
+        db.commit()
     return ws
 
 

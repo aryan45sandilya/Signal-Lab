@@ -28,9 +28,20 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def check_dataset_quota(db: Session, ws: Workspace) -> None:
+    limit = get_settings().max_datasets_per_user
+    if dataset_count(db, ws) >= limit:
+        raise ValidationFailed(f"You have reached the limit of {limit} datasets. Delete one to upload another.", code="quota_exceeded")
+
+
 def ingest_file(db: Session, ws: Workspace, tmp_path: Path, filename: str, name: str | None, *, is_sample: bool = False, description: str | None = None) -> Dataset:
     settings = get_settings()
+    check_dataset_quota(db, ws)
     loaded = mldata.load_dataset(tmp_path)  # raises ValidationFailed for invalid CSVs
+    if loaded.raw.shape[0] > settings.max_rows:
+        raise ValidationFailed(
+            f"The file has {loaded.raw.shape[0]:,} rows; the limit is {settings.max_rows:,}.", code="too_many_rows"
+        )
     dest = settings.datasets_dir / f"{uuid.uuid4().hex}.csv"
     shutil.copyfile(tmp_path, dest)
 

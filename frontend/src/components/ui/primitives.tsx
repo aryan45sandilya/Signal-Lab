@@ -197,7 +197,6 @@ export function ErrorState({ error, onRetry, compact }: { error: ApiError | Erro
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold text-ink">{unavailable ? "Backend unavailable" : "Something went wrong"}</div>
         <div className="mt-0.5 text-[13px] leading-relaxed text-ink-2">{error.message}</div>
-        {unavailable && <div className="num mt-1 text-[12px] text-muted">Start it with: uvicorn app.main:app --port 8010</div>}
       </div>
       {onRetry && (
         <Button size="sm" variant="ghost" onClick={onRetry} icon={<RefreshCw className="size-3.5" />}>

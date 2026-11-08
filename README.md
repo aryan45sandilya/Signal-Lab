@@ -23,11 +23,11 @@ uvicorn app.main:app --port 8010  # applies Alembic migrations on start; docs at
 # Frontend (second terminal)
 cd frontend
 npm install
-cp .env.example .env.local        # NEXT_PUBLIC_API_URL=http://localhost:8010
+cp .env.example .env.local        # API_INTERNAL_URL=http://localhost:8010 (the /api proxy target)
 npm run dev                       # http://localhost:3000   (or: npm run build && npm start)
 ```
 
-Then open **http://localhost:3000/app**:
+Then open **http://localhost:3000**, click **Get started** and create an account (local accounts live in your SQLite file). In the workspace:
 1. **Data Studio** → *Load IBM Telco sample* (or upload your own CSV).
 2. **Model Laboratory** → *New experiment* → train all three models (about 1 minute on a laptop).
 3. Click **Activate** on the model you want to serve.
@@ -44,7 +44,36 @@ docker compose up --build         # web :3000, api :8000, postgres :5432
 The sample CSV is part of the API image (`backend/data/sample`). If you cloned without it, download it once:
 `curl -L -o backend/data/sample/telco_customer_churn.csv https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/master/data/Telco-Customer-Churn.csv`
 
-## 2. Environment variables
+## 2. Deploying to Render
+
+`render.yaml` is a Render Blueprint that creates three resources in one step:
+
+| Resource | Type | Purpose |
+|---|---|---|
+| `signallab-web` | Web service (public) | Next.js site. Its `/api/*` route proxies to the API over Render's private network |
+| `signallab-api` | Private service + 10 GB disk | FastAPI and the job worker (`start.sh`), uploaded CSVs and model artifacts on `/data` |
+| `signallab-db` | PostgreSQL 16 | Accounts, datasets, models, predictions |
+
+1. Push this repository to GitHub.
+2. In Render: **New → Blueprint**, select the repository, review and **Apply**.
+3. Wait for the first deploy, then open the `signallab-web` URL and create the first account.
+
+Approximate cost: about $40/month (web starter, API standard with 2 GB RAM for model training, basic Postgres, 10 GB disk). The region is Singapore; change `region` in `render.yaml` before applying if you prefer another.
+
+To stop new registrations at any time, set `SIGNALLAB_ALLOW_SIGNUPS=false` on `signallab-api`.
+
+## 3. Accounts and security
+
+* **Accounts:** email + password. Passwords are hashed with scrypt and a per-user salt; plain passwords are never stored or logged.
+* **Sessions:** a random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production). Only a SHA-256 of the token is stored. Sessions last 30 days; signing out deletes them.
+* **Isolation:** every user gets a private workspace and every query is scoped to it. `tests/test_auth.py` signs in as a second user and checks that 16 different routes to another user's data return 404.
+* **CSRF:** state-changing requests must carry the `X-SignalLab-Request: 1` header, which other sites cannot send, on top of `SameSite=Lax` cookies.
+* **Brute force:** sign-in is limited to 8 attempts per email and 30 per IP every 5 minutes; sign-up to 10 per IP per hour.
+* **Limits per user:** 50 MB per upload (enforced while streaming), 250,000 rows per file, 20 datasets, one training experiment and one scoring job at a time.
+* **Network:** the API has no public URL in production; only the web service can reach it. API docs (`/docs`) are disabled in production. The site sends `X-Frame-Options`, HSTS, `nosniff`, `Referrer-Policy` and a restrictive `frame-ancestors` policy.
+* **Deleting an account** (account menu → Delete account, password required) removes the user, their workspace, every dataset file and model artifact.
+
+## 4. Environment variables
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -54,11 +83,15 @@ The sample CSV is part of the API image (`backend/data/sample`). If you cloned w
 | `SIGNALLAB_CORS_ORIGINS` | `["http://localhost:3000","http://127.0.0.1:3000"]` | JSON list |
 | `SIGNALLAB_MAX_UPLOAD_MB` | `50` | Upload size limit |
 | `SIGNALLAB_LOG_LEVEL` | `INFO` | JSON-line structured logs to stdout |
-| `NEXT_PUBLIC_API_URL` (frontend) | `http://localhost:8010` | API base URL, baked in at build time |
+| `SIGNALLAB_ENVIRONMENT` | `development` | `production` turns on Secure cookies and hides `/docs` |
+| `SIGNALLAB_INLINE_JOBS` | `true` | `false` leaves jobs queued for the separate worker (`python -m app.worker`) |
+| `SIGNALLAB_ALLOW_SIGNUPS` | `true` | `false` closes registration |
+| `SIGNALLAB_MAX_ROWS` / `SIGNALLAB_MAX_DATASETS_PER_USER` | `250000` / `20` | Per-user limits |
+| `API_INTERNAL_URL` (frontend, runtime) | `http://localhost:8010` | Where the `/api` proxy forwards requests |
 
 No secrets are required for local use. Compose reads `POSTGRES_PASSWORD` (default `signallab`); override it in `.env` for anything shared.
 
-## 3. Implemented features
+## 5. Implemented features
 
 | Page | What works |
 |---|---|
@@ -72,7 +105,7 @@ No secrets are required for local use. Compose reads `POSTGRES_PASSWORD` (defaul
 | **08 Monitoring** | Active model and version, batch and row volume, prediction history, prediction-distribution PSI, per-feature PSI with distribution comparison, missing-rate comparison, and out-of-sample labelled performance when labels exist (otherwise an explicit "unknown"). Also the model registry and a written list of limitations. |
 | **Shell** | Dark ledger sidebar with an animated active indicator, dataset selector, active-model chip, notifications from real job events, a ⌘K/Ctrl+K command palette (pages, actions, live customer/dataset/model search), Alt+1–7 navigation, page transitions and reduced-motion support. |
 
-## 4. Architecture
+## 6. Architecture
 
 ```
 frontend/  Next.js 16 (App Router, TS strict) · Tailwind 4 · Motion · Recharts · lucide · react-hook-form + zod · Inter Tight / Inter
@@ -92,11 +125,12 @@ backend/   FastAPI · Pydantic v2 · SQLAlchemy 2 · Alembic · pandas · scikit
 * **Reproducibility.** Every model version records its dataset version and SHA-256, full config, parameters and MLflow run id. Every prediction batch records its model version and dataset version.
 * **Redis is not used.** One API process with in-process workers is enough for this workload. If the process restarts mid-job, the job is marked *failed (interrupted)* rather than left "running".
 
-## 5. Database schema
+## 7. Database schema
 
 | Table | Key columns |
 |---|---|
-| `users` | id, email (unique), display_name |
+| `users` | id, email (unique), display_name, password_hash (scrypt), last_login_at |
+| `auth_sessions` | id, user_id → users, token_hash (SHA-256, unique), created_at, expires_at, user_agent |
 | `workspaces` | id, name, owner_id → users, risk_thresholds (JSON), currency (ISO 4217, default `USD`) |
 | `datasets` | id, workspace_id → workspaces, name, description, is_sample |
 | `dataset_versions` | id, dataset_id → datasets, version (unique per dataset), original_filename, storage_path, sha256, size, n_rows, n_columns, target_column, positive_label, id_column, excluded_columns, column_roles |
@@ -112,11 +146,13 @@ backend/   FastAPI · Pydantic v2 · SQLAlchemy 2 · Alembic · pandas · scikit
 
 All tables have primary keys, foreign keys with `ON DELETE CASCADE`, and created/updated timestamps where relevant. Only mapped business attributes are copied into `customer_predictions`; the full row is read from the stored CSV when a detail view needs it.
 
-## 6. API (prefix `/api/v1`, interactive docs at `/docs`)
+## 8. API (prefix `/api/v1`, interactive docs at `/docs`)
 
 | Method & path | Purpose |
 |---|---|
-| `GET /health` | Liveness + DB check |
+| `GET /health` | Liveness + DB check (no sign-in needed) |
+| `POST /auth/signup` · `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | Accounts and sessions |
+| `POST /auth/delete-account` | Delete the signed-in account and all of its data (password required) |
 | `GET /workspace` · `PUT /workspace/thresholds` | Workspace, user, active model, datasets, supported currencies · update risk thresholds (validated medium < high < critical) |
 | `PUT /workspace/currency` | Set the currency label (`USD`, `EUR`, `GBP`, `INR`, `JPY`, `CNY`, `CAD`, `AUD`, `SGD`, `AED`, `CHF`, `BRL`, `ZAR`) |
 | `GET /notifications` · `POST /notifications/read` | Job activity feed |
@@ -137,9 +173,9 @@ All tables have primary keys, foreign keys with `ON DELETE CASCADE`, and created
 | `GET /explainability/global?model_id=` | Global SHAP summary |
 | `GET /monitoring/overview?batch_id=` | Drift, history, performance |
 
-Errors use one envelope: `{"error": {"code", "message", "details"}}`. Codes include `invalid_csv`, `empty_dataset`, `unsupported_file`, `missing_target`, `invalid_target`, `no_active_model`, `model_not_ready`, `missing_artifact`, `invalid_prediction_payload` (with `missing_columns`), `no_predictions` and `backend_unavailable` (client side).
+Every route except `/health` and `/auth/signup|login` requires a signed-in session. Errors use one envelope: `{"error": {"code", "message", "details"}}`. Codes include `invalid_csv`, `empty_dataset`, `unsupported_file`, `missing_target`, `invalid_target`, `no_active_model`, `model_not_ready`, `missing_artifact`, `invalid_prediction_payload` (with `missing_columns`), `no_predictions`, `not_authenticated`, `invalid_credentials`, `email_taken`, `too_many_attempts`, `csrf_failed`, `quota_exceeded`, `too_many_rows`, `file_too_large` and `backend_unavailable`.
 
-## 7. ML pipeline
+## 9. ML pipeline
 
 1. **Ingestion.** The CSV is read as text. Duplicate or blank headers, an empty file and single-column files are rejected.
 2. **Schema inference.** A column is numeric if at least 95% of its non-missing values parse as numbers; values that don't parse are counted as *invalid* and listed. Unique keys become *identifiers*. Columns with more than 60 categories are high-cardinality *text*. Constant and empty columns are excluded. Blank strings and `NA/null/?` are treated as missing, so the 11 blank Telco `TotalCharges` values become missing, not zero.
@@ -166,32 +202,34 @@ Results on the IBM Telco sample (seed 42, 5-fold CV, default parameters, held-ou
 
 \*Most of the Random Forest time is exact TreeSHAP on 600 test rows.
 
-## 8. Tests
+## 10. Tests
 
 ```bash
-cd backend && pytest -q        # 30 tests: ingestion, profiling, leakage, 3× training + SHAP additivity, tuning, drift, scenario, full API flow
-cd frontend && npm test        # 11 tests: risk logic, formatting, API client errors, RiskSpectrum, ConfusionMatrix, interactive primitives
+cd backend && pytest -q        # 40 tests: accounts, isolation, CSRF, limits, worker,: ingestion, profiling, leakage, 3× training + SHAP additivity, tuning, drift, scenario, full API flow
+cd frontend && npm test        # 13 tests: risk logic, formatting, API client errors, RiskSpectrum, ConfusionMatrix, interactive primitives
 cd frontend && npx tsc --noEmit && npm run lint && npm run build
 ```
 
 CI (`.github/workflows/ci.yml`) runs the backend tests, applies the migrations to a PostgreSQL service, and runs frontend typecheck, lint, tests and build.
 
-## 9. Known limitations
+## 11. Known limitations
 
-* **Authentication is not implemented.** The app runs in single-user local mode with one seeded user and workspace. Every query is scoped by `workspace_id` and the schema has `users`/`workspaces`, but there is no login, so do not expose it on a network as-is.
+* **No password reset by email yet.** Users who forget their password cannot recover the account without an administrator (there is no email provider configured).
+* **One API instance.** The rate limiter is in memory and the disk attaches to one service, so the API runs as a single instance. Scaling out would need shared storage (S3/R2) and a shared rate limiter.
 * **No calendar trend.** The Telco data has no dates, so the overview shows churn by tenure month and says so. Other datasets with a date column don't get a time trend either yet.
-* **Background jobs are in-process threads**, one training worker and one prediction worker. Jobs do not survive a restart; they are marked failed. Horizontal scaling would need a real queue (e.g. Redis + RQ/Celery).
+* **One job runs at a time across all users.** Jobs queue in the database and a single worker process runs them in order (scoring before training). Busy periods mean waiting in the queue. Jobs interrupted by a restart are marked failed and can be re-run.
 * **SHAP for individual customers is computed on demand** (about 50 ms for XGBoost and LR, slower for large RFs), then cached. Global summaries use up to 600 test rows.
 * **Dataset versions.** Each upload creates a new dataset (version 1). Editing the configuration updates that version's metadata instead of creating a new version, and the configuration a model used is copied into its experiment record.
 * **Uploads are held in memory for profiling**, so files near the 50 MB limit need a few hundred MB of RAM.
-* **Docker Compose and PostgreSQL were not run on the development machine** (Docker wasn't installed). Local runs and tests use SQLite. CI covers applying migrations on PostgreSQL.
+* **The Render deployment and Docker images have not been run yet** (Docker isn't installed on the development machine). Local runs and tests use SQLite; CI applies the migrations to PostgreSQL.
 * The landing page shows a static snapshot. Regenerate it with `python scripts/export_landing_snapshot.py` after retraining.
 
 * **Currency is a label, not a conversion.** Data Studio → Configure sets one currency for the whole workspace. It changes the symbol and number format (₹ uses lakh/crore grouping), never the amounts, and it applies to every dataset in the workspace. The IBM Telco sample is in US dollars.
 
-## 10. Not yet built
+## 12. Not yet built
 
-* Login, roles and per-user workspaces (data model ready, no auth layer).
+* Password reset and email verification (needs an email provider).
+* Team workspaces with invitations and roles.
 * Scoring a single customer from a JSON payload (only batch scoring of an uploaded dataset exists).
 * Drift alerts and scheduled re-scoring.
 * Browser end-to-end tests (Playwright). Frontend tests are component and unit tests.

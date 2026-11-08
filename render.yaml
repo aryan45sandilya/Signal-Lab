@@ -1,0 +1,49 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Public web app -> private API (+ job worker, persistent disk) -> managed PostgreSQL.
+# Approximate cost: web starter $7 + API standard (2 GB RAM) $25 + Postgres basic-256mb ~$6 + 10 GB disk ~$2.50 per month.
+services:
+  - type: web
+    name: signallab-web
+    runtime: docker
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore
+    healthCheckPath: /
+    envVars:
+      - key: API_INTERNAL_URL
+        fromService:
+          name: signallab-api
+          type: pserv
+          property: hostport
+
+  - type: pserv # private service: no public URL, reachable only from signallab-web
+    name: signallab-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: standard # model training needs ~1-2 GB RAM
+    region: singapore
+    disk:
+      name: signallab-data # uploaded CSVs, model artifacts, MLflow runs
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: SIGNALLAB_ENVIRONMENT
+        value: production
+      - key: SIGNALLAB_STORAGE_DIR
+        value: /data
+      - key: SIGNALLAB_INLINE_JOBS
+        value: "false"
+      - key: SIGNALLAB_DATABASE_URL
+        fromDatabase:
+          name: signallab-db
+          property: connectionString
+
+databases:
+  - name: signallab-db
+    plan: basic-256mb
+    region: singapore
+    postgresMajorVersion: "16"
