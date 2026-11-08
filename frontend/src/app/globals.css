@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ SignalLab tokens */
+@theme {
+  --color-paper: #f5f3ed;
+  --color-paper-2: #eae8df;
+  --color-paper-3: #e1ded3;
+  --color-ink: #111111;
+  --color-ink-2: #333333;
+  --color-muted: #5c5c5a;
+  --color-rule: #d8d6cc;
+  --color-rule-strong: #c4c1b5;
+  --color-terra: #b45e43;
+  --color-terra-deep: #96492f;
+  --color-sage: #75816c;
+  --color-sage-deep: #5b6653;
+  --color-ochre: #d1b36b;
+  --color-ochre-deep: #a5843a;
+  --color-slate: #242923;
+  --color-slate-2: #2f352e;
+  --color-slate-3: #3b423a;
+  --color-slate-ink: #f2f0e8;
+  --color-slate-muted: #a6a99d;
+
+  --color-risk-low: #75816c;
+  --color-risk-medium: #c09a45;
+  --color-risk-high: #b45e43;
+  --color-risk-critical: #842b22;
+
+  --font-display: var(--font-heading), var(--font-body), "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-body), "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* Numbers use Inter with tabular (fixed-width) digits instead of a monospace face. */
+  --font-mono: var(--font-body), "Segoe UI", system-ui, sans-serif;
+
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss03";
+}
+
+/* Headings: Inter Tight needs weight and tighter tracking to hold the editorial scale. */
+@layer base {
+  .font-display {
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .font-display em {
+    font-style: italic;
+    font-weight: 500;
+  }
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-ochre) 55%, transparent);
+  color: var(--color-ink);
+}
+
+/* Numeric data: tabular figures everywhere */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "cv11";
+  letter-spacing: -0.005em;
+}
+
+/* Fine paper grain + ledger grid used sparingly on hero / headers */
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+.grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.13 0 0 0 0 0.11 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.ledger {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--color-rule) 70%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--color-rule) 70%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.ledger-dark {
+  background-image:
+    linear-gradient(to right, rgba(242, 240, 232, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 240, 232, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-paper-2) 0%, var(--color-paper-3) 50%, var(--color-paper-2) 100%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-terra);
+  outline-offset: 2px;
+}
+
+/* Thin, quiet scrollbars inside panels */
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule-strong) transparent;
+}
+
+/* Range inputs */
+input[type="range"].range {
+  appearance: none;
+  height: 2px;
+  background: var(--color-rule-strong);
+  border-radius: 1px;
+}
+input[type="range"].range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-paper);
+  border: 2px solid var(--color-ink);
+  cursor: pointer;
+}
+input[type="range"].range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-paper);
+  border: 2px solid var(--color-ink);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
