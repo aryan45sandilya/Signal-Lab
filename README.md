@@ -141,3 +141,7 @@ cd frontend && npm test && npx tsc --noEmit && npm run lint
 <div align="center">
 <sub>The sample data is the public IBM Telco Customer Churn dataset.</sub>
 </div>
+
+## Walkthrough and local checks
+
+The evaluation notes show where holdout metrics, thresholds, and calibration enter the pipeline. See the [code walkthrough](docs/classification-evaluation.md) and [local verification guide](docs/classification-evaluation-checks.md).
