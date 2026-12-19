@@ -9,3 +9,9 @@ Threshold metrics answer a different question from probability calibration. A cu
 - [Training and stratified splitting](../backend/app/ml/training.py)
 - [Threshold metrics and calibration](../backend/app/ml/evaluation.py)
 - [Feature pipeline](../backend/app/ml/pipeline.py)
+
+## Activation and scoring are separate steps
+
+Activation checks that the chosen model's saved artifact can be loaded. Batch prediction can then use the selected model version or the workspace's active one. Record the model version and its stored decision threshold before comparing two batches, since those affect the result independently from changes to the input CSV.
+
+See the [prediction service](../backend/app/services/predictions.py) for artifact loading, model selection, and threshold use.
