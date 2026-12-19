@@ -145,3 +145,9 @@ cd frontend && npm test && npx tsc --noEmit && npm run lint
 ## Walkthrough and local checks
 
 The evaluation notes show where holdout metrics, thresholds, and calibration enter the pipeline. See the [code walkthrough](docs/classification-evaluation.md) and [local verification guide](docs/classification-evaluation-checks.md).
+
+## Where the local demo stores data
+
+The default backend settings use SQLite and a local storage directory. The storage directory has separate dataset and artifact subdirectories. If the tracking URI is empty, the backend uses a SQLite MLflow database under the same storage directory. Keep all three locations together when reproducing a local training run, and use a disposable data directory when checking an upload.
+
+See [backend settings](backend/app/core/config.py) and the [environment template](backend/.env.example) before switching environments or cleaning up local runs.
